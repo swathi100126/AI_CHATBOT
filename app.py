@@ -2,13 +2,14 @@ import streamlit as st
 import extra_streamlit_components as stx
 
 from Backend.database import get_supabase_client
-from Backend.session_manager import (
-    encrypt_session,
-    decrypt_session
-)
+from Backend.session_manager import decrypt_session
 from Frontend.login import render_login
 from Frontend.chatbot import render_chatbot
 
+
+# --------------------------------------------------
+# 1. Page configuration
+# --------------------------------------------------
 
 st.set_page_config(
     page_title="AI Chatbot",
@@ -17,20 +18,10 @@ st.set_page_config(
 )
 
 
-# Initialize cookie manager
-# Initialize cookie manager
-@st.fragment
-def get_cookie_manager():
-    return stx.CookieManager()
+# --------------------------------------------------
+# 2. Initialize session variables
+# --------------------------------------------------
 
-cookie_manager = get_cookie_manager()
-
-# Read saved login cookie
-cookies = cookie_manager.get_all()
-encrypted_cookie = cookies.get("ai_chatbot_session")
-
-
-# Initialize session variables
 defaults = {
     "logged_in": False,
     "user_id": None,
@@ -44,93 +35,126 @@ for key, value in defaults.items():
         st.session_state[key] = value
 
 
-# Connect to Supabase
+# --------------------------------------------------
+# 3. Initialize cookie manager
+# --------------------------------------------------
+
+cookie_manager = stx.CookieManager()
+cookies = cookie_manager.get_all()
+
+if cookies is None:
+    st.info("Loading login session...")
+    st.stop()
+
+encrypted_cookie = cookies.get("ai_chatbot_session")
+
+
+# --------------------------------------------------
+# 4. Connect to Supabase
+# --------------------------------------------------
+
 try:
     supabase = get_supabase_client()
 
 except Exception as error:
-    st.error(f"Database connection failed: {error}")
+    st.error(f"Supabase connection failed: {error}")
     st.stop()
 
 
-# Restore login from browser cookie
-if not st.session_state.logged_in:
+# --------------------------------------------------
+# 5. Restore login information from cookie
+# --------------------------------------------------
 
-    
+if not st.session_state.logged_in and encrypted_cookie:
 
-    if encrypted_cookie:
+    session_data = decrypt_session(encrypted_cookie)
 
-        session_data = decrypt_session(encrypted_cookie)
-
-        if session_data:
-
-            try:
-                supabase.auth.set_session(
-                    session_data["access_token"],
-                    session_data["refresh_token"]
-                )
-
-                user_response = supabase.auth.get_user()
-                user = user_response.user
-                current_session = supabase.auth.get_session()
-
-                if user and current_session:
-
-                    st.session_state.logged_in = True
-                    st.session_state.user_id = user.id
-                    st.session_state.email = user.email
-                    st.session_state.access_token = (
-                        current_session.access_token
-                    )
-                    st.session_state.refresh_token = (
-                        current_session.refresh_token
-                    )
-
-            except Exception:
-                cookie_manager.delete(
-                    "ai_chatbot_session",
-                    key="delete_auth_cookie"
-                )
+    if session_data:
+        st.session_state.access_token = session_data["access_token"]
+        st.session_state.refresh_token = session_data["refresh_token"]
 
 
-# Display application
-if st.session_state.logged_in:
+# --------------------------------------------------
+# 6. Display application
+# --------------------------------------------------
+
+if st.session_state.logged_in or st.session_state.access_token:
 
     try:
-        # Restore Supabase session for this Streamlit run
+        # Restore Supabase authentication
         supabase.auth.set_session(
             st.session_state.access_token,
             st.session_state.refresh_token
         )
 
+        # Verify the current user
+        user_response = supabase.auth.get_user()
+        user = user_response.user
+
+        if not user:
+            raise Exception("User session is invalid.")
+
+        # Update user information
+        st.session_state.logged_in = True
+        st.session_state.user_id = user.id
+        st.session_state.email = user.email
+
+        # Get the latest tokens
+        current_session = supabase.auth.get_session()
+
+        if current_session:
+            st.session_state.access_token = current_session.access_token
+            st.session_state.refresh_token = current_session.refresh_token
+
+        # Sidebar
         st.sidebar.title("AI Chatbot")
 
-        if st.sidebar.button("Logout"):
+        # Logout
+        if st.sidebar.button("Logout", use_container_width=True):
 
             try:
                 supabase.auth.sign_out()
             except Exception:
                 pass
 
-            cookie_manager.delete(
-                "ai_chatbot_session",
-                key="delete_auth_cookie"
-            )
+            try:
+                if encrypted_cookie:
+                    cookie_manager.delete(
+                        "ai_chatbot_session",
+                        key="delete_auth_cookie"
+                    )
+            except Exception:
+                pass
 
             for key, value in defaults.items():
                 st.session_state[key] = value
 
             st.rerun()
 
+        # Display chatbot
         render_chatbot(supabase)
 
     except Exception as error:
-        st.error(f"Session error: {error}")
 
+        st.warning(
+            "Your login session is invalid or expired. "
+            "Please log in again."
+        )
+
+        try:
+            if encrypted_cookie:
+                cookie_manager.delete(
+                    "ai_chatbot_session",
+                    key="delete_auth_cookie"
+                )
+        except Exception:
+            pass
+
+        for key, value in defaults.items():
+            st.session_state[key] = value
+
+        st.rerun()
 else:
 
-    render_login(supabase,cookie_manager)
-    
-
-
-    
+    # Display login and registration
+    render_login(supabase, cookie_manager)
