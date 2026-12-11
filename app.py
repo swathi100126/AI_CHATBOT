@@ -18,19 +18,16 @@ st.set_page_config(
 
 
 # Initialize cookie manager
-cookie_manager = stx.CookieManager()
+# Initialize cookie manager
+@st.fragment
+def get_cookie_manager():
+    return stx.CookieManager()
+
+cookie_manager = get_cookie_manager()
+
+# Read saved login cookie
 cookies = cookie_manager.get_all()
-
-if cookies is None:
-    st.info("Loading login session...")
-    st.stop()
-
 encrypted_cookie = cookies.get("ai_chatbot_session")
-
-st.write(
-    "Persistent login cookie detected:",
-    "Yes" if encrypted_cookie else "No"
-)
 
 
 # Initialize session variables
