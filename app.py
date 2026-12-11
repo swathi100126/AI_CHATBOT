@@ -18,7 +18,19 @@ st.set_page_config(
 
 
 # Initialize cookie manager
-cookie_manager = stx.CookieManager(key="auth_cookie_manager")
+cookie_manager = stx.CookieManager()
+cookies = cookie_manager.get_all()
+
+if cookies is None:
+    st.info("Loading login session...")
+    st.stop()
+
+encrypted_cookie = cookies.get("ai_chatbot_session")
+
+st.write(
+    "Persistent login cookie detected:",
+    "Yes" if encrypted_cookie else "No"
+)
 
 
 # Initialize session variables
@@ -47,7 +59,7 @@ except Exception as error:
 # Restore login from browser cookie
 if not st.session_state.logged_in:
 
-    encrypted_cookie = cookie_manager.get("ai_chatbot_session")
+    
 
     if encrypted_cookie:
 
@@ -121,5 +133,7 @@ if st.session_state.logged_in:
 else:
 
     render_login(supabase,cookie_manager)
+    
+
 
     

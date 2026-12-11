@@ -52,15 +52,17 @@ def render_login(supabase, cookie_manager):
                         )
 
                         cookie_manager.set(
-                            "ai_chatbot_session",
-                            encrypted_session,
-                            expires_at=datetime.now(timezone.utc)
-                            + timedelta(days=7),
-                            key="save_auth_cookie"
+                         "ai_chatbot_session",
+                          encrypted_session,
+                          expires_at=datetime.now(timezone.utc)
+                          + timedelta(days=7),
+                          key="save_auth_cookie"
                         )
 
                         st.success("Login successful!")
                         st.rerun()
+
+                        
 
                     else:
                         st.error("Login failed. No valid session received.")
@@ -107,3 +109,4 @@ def render_login(supabase, cookie_manager):
 
                     except Exception as error:
                         st.error(f"Registration failed: {error}")
+
