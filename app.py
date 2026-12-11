@@ -1,11 +1,15 @@
 import streamlit as st
+import extra_streamlit_components as stx
 
 from Backend.database import get_supabase_client
+from Backend.session_manager import (
+    encrypt_session,
+    decrypt_session
+)
 from Frontend.login import render_login
 from Frontend.chatbot import render_chatbot
 
 
-# Page configuration
 st.set_page_config(
     page_title="AI Chatbot",
     page_icon="🤖",
@@ -13,21 +17,22 @@ st.set_page_config(
 )
 
 
+# Initialize cookie manager
+cookie_manager = stx.CookieManager(key="auth_cookie_manager")
+
+
 # Initialize session variables
-if "logged_in" not in st.session_state:
-    st.session_state.logged_in = False
+defaults = {
+    "logged_in": False,
+    "user_id": None,
+    "email": None,
+    "access_token": None,
+    "refresh_token": None
+}
 
-if "user_id" not in st.session_state:
-    st.session_state.user_id = None
-
-if "email" not in st.session_state:
-    st.session_state.email = None
-
-if "access_token" not in st.session_state:
-    st.session_state.access_token = None
-
-if "refresh_token" not in st.session_state:
-    st.session_state.refresh_token = None
+for key, value in defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
 
 
 # Connect to Supabase
@@ -39,35 +44,82 @@ except Exception as error:
     st.stop()
 
 
-# Show application
+# Restore login from browser cookie
+if not st.session_state.logged_in:
+
+    encrypted_cookie = cookie_manager.get("ai_chatbot_session")
+
+    if encrypted_cookie:
+
+        session_data = decrypt_session(encrypted_cookie)
+
+        if session_data:
+
+            try:
+                supabase.auth.set_session(
+                    session_data["access_token"],
+                    session_data["refresh_token"]
+                )
+
+                user_response = supabase.auth.get_user()
+                user = user_response.user
+                current_session = supabase.auth.get_session()
+
+                if user and current_session:
+
+                    st.session_state.logged_in = True
+                    st.session_state.user_id = user.id
+                    st.session_state.email = user.email
+                    st.session_state.access_token = (
+                        current_session.access_token
+                    )
+                    st.session_state.refresh_token = (
+                        current_session.refresh_token
+                    )
+
+            except Exception:
+                cookie_manager.delete(
+                    "ai_chatbot_session",
+                    key="delete_auth_cookie"
+                )
+
+
+# Display application
 if st.session_state.logged_in:
 
-    st.sidebar.title("AI Chatbot")
+    try:
+        # Restore Supabase session for this Streamlit run
+        supabase.auth.set_session(
+            st.session_state.access_token,
+            st.session_state.refresh_token
+        )
 
-    if st.sidebar.button("Logout"):
+        st.sidebar.title("AI Chatbot")
 
-        try:
-            supabase.auth.set_session(
-                st.session_state.access_token,
-                st.session_state.refresh_token
+        if st.sidebar.button("Logout"):
+
+            try:
+                supabase.auth.sign_out()
+            except Exception:
+                pass
+
+            cookie_manager.delete(
+                "ai_chatbot_session",
+                key="delete_auth_cookie"
             )
-            supabase.auth.sign_out()
 
-        except Exception as error:
-            st.warning(f"Logout issue: {error}")
+            for key, value in defaults.items():
+                st.session_state[key] = value
 
-        finally:
-            st.session_state.logged_in = False
-            st.session_state.user_id = None
-            st.session_state.email = None
-            st.session_state.access_token = None
-            st.session_state.refresh_token = None
+            st.rerun()
 
-        st.rerun()
+        render_chatbot(supabase)
 
-    render_chatbot(supabase)
+    except Exception as error:
+        st.error(f"Session error: {error}")
 
 else:
 
-    render_login(supabase)
+    render_login(supabase,cookie_manager)
+
     

@@ -2,3 +2,5 @@ streamlit
 supabase
 groq
 python-dotenv
+extra-streamlit-components
+cryptography

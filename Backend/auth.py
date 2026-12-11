@@ -3,7 +3,10 @@ def signup_user(supabase, email, password):
 
     response = supabase.auth.sign_up({
         "email": email,
-        "password": password
+        "password": password,
+        "options": {
+            "email_redirect_to": "http://localhost:8501"
+        }
     })
 
     return response

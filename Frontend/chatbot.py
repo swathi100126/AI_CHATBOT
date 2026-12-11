@@ -5,14 +5,9 @@ from Backend.database import save_chat, get_chat_history
 
 
 def render_chatbot(supabase):
+
     st.title("AI Chatbot")
     st.write(f"Welcome, {st.session_state.email}!")
-
-    # Restore authenticated Supabase session
-    supabase.auth.set_session(
-        st.session_state.access_token,
-        st.session_state.refresh_token
-    )
 
     # Display previous conversations
     st.subheader("Chat History")
@@ -23,10 +18,13 @@ def render_chatbot(supabase):
             st.session_state.user_id
         )
 
-        for chat in reversed(history):
-            st.markdown(f"You: {chat['message']}")
-            st.markdown(f"AI: {chat['response']}")
-            st.divider()
+        if history:
+            for chat in reversed(history):
+                st.markdown(f"You: {chat['message']}")
+                st.markdown(f"AI: {chat['response']}")
+                st.divider()
+        else:
+            st.info("No previous conversations found.")
 
     except Exception as error:
         st.error(f"Could not load chat history: {error}")
@@ -37,7 +35,9 @@ def render_chatbot(supabase):
     user_message = st.chat_input("Type your message here...")
 
     if user_message:
+
         with st.spinner("AI is thinking..."):
+
             try:
                 ai_response = generate_response(user_message)
 
@@ -53,3 +53,4 @@ def render_chatbot(supabase):
 
             except Exception as error:
                 st.error(f"Something went wrong: {error}")
+                
